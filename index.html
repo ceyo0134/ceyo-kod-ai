@@ -91,6 +91,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <input id="s_repo">
     <div class="row" style="margin-top:16px"><button id="s_save" class="pri" style="flex:1">Kaydet</button></div>
     <div class="row"><button id="s_exp" style="flex:1">Sohbetleri indir</button><button id="s_imp" style="flex:1">İçe aktar</button></div>
+    <div class="row"><button id="s_model" style="flex:1">Modeli yükle (tek sefer, ~20 dk)</button></div>
     <div class="row"><button id="s_del" class="red" style="flex:1">Tüm sohbetleri sil</button></div>
     <div class="row"><button id="s_out" style="flex:1">Çıkış (token'ı sil)</button></div>
     <p class="hint">Sohbetler sadece bu tarayıcıda saklanır, hiçbir sunucuya kaydedilmez.</p>
@@ -155,8 +156,13 @@ $("bpw").onclick=async()=>{
     await gh("/repos/"+S.repo+"/actions/runs/"+srv.runId+"/cancel",{method:"POST"});
     srv={url:null,key:null,ready:false,runId:null};setSt("Kapanıyor...");
   }else{
-    const r=await gh("/repos/"+S.repo+"/actions/workflows/sohbet.yml/dispatches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
-    setSt(r.ok?"Açılıyor... (1-3 dk)":"Açılamadı ("+r.status+")","wait");
+    const key=Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b=>b.toString(16).padStart(2,"0")).join("");
+    const J={"Content-Type":"application/json"},vb=JSON.stringify({name:"API_KEY",value:key});
+    let v=await gh("/repos/"+S.repo+"/actions/variables/API_KEY",{method:"PATCH",headers:J,body:vb});
+    if(v.status===404)v=await gh("/repos/"+S.repo+"/actions/variables",{method:"POST",headers:J,body:vb});
+    if(!v.ok){setSt("Anahtar ayarlanamadı ("+v.status+"). Token'da Actions yetkisi lazım.");return}
+    const r=await gh("/repos/"+S.repo+"/actions/workflows/sohbet.yml/dispatches",{method:"POST",headers:J,body:JSON.stringify({ref:"main"})});
+    setSt(r.ok?"Açılıyor... (1-3 dk)":"Açılamadı ("+r.status+"). Model yüklendi mi?","wait");
   }
   setTimeout(check,2500);
 };
@@ -247,6 +253,11 @@ function fillSet(){$("s_sys").value=S.sys;$("s_temp").value=S.temp;$("s_top").va
 $("s_temp").oninput=e=>$("v_temp").textContent=e.target.value;
 $("s_top").oninput=e=>$("v_top").textContent=e.target.value;
 $("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:+$("s_max").value||DEF.max,mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo};LS("ceyo_set",S);$("set").classList.remove("show")};
+$("s_model").onclick=async()=>{
+  if(!confirm("Model Hugging Face'ten indirilip repoya yüklenecek (bir kez). Başlatılsın mı?"))return;
+  const r=await gh("/repos/"+S.repo+"/actions/workflows/model-yukle.yml/dispatches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
+  alert(r.ok?"Başladı. GitHub'da Actions sekmesinden izleyebilirsin. Bitince 'Aç'a bas.":"Başlatılamadı ("+r.status+").");
+};
 $("s_del").onclick=()=>{if(confirm("Tüm sohbetler silinsin mi?")){chats=[];cur=null;newChat()}};
 $("s_out").onclick=()=>{if(confirm("Çıkış yapılsın mı? Sohbetler silinmez.")){localStorage.removeItem("ceyo_tk");location.reload()}};
 $("s_exp").onclick=()=>{const b=new Blob([JSON.stringify(chats)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ceyo-sohbetler.json";a.click()};
