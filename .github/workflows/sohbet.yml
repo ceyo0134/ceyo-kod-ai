@@ -1,0 +1,85 @@
+name: Sohbet sunucusu
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sunucu
+  cancel-in-progress: true
+
+jobs:
+  sunucu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Modeli Release'ten indir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p m
+          gh release download model --pattern 'parca.*' --dir m --repo "$GITHUB_REPOSITORY"
+          cat m/parca.* > model.gguf
+          rm -rf m
+          ls -la model.gguf
+
+      - name: llama.cpp ve cloudflared indir
+        run: |
+          curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest > rel.json
+          url=$(jq -r '.assets[].browser_download_url' rel.json | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
+          echo "llama.cpp: $url"
+          mkdir llama && cd llama
+          curl -L --fail -o paket "$url"
+          case "$url" in
+            *.zip) unzip -q paket ;;
+            *) tar xzf paket ;;
+          esac
+          cd ..
+          curl -L --fail -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+
+      - name: Sunucuyu baslat
+        env:
+          API_KEY: ${{ vars.API_KEY }}
+        run: |
+          srv=$(find llama -name llama-server -type f | head -1)
+          chmod +x "$srv"
+          export LD_LIBRARY_PATH="$(dirname "$srv"):$LD_LIBRARY_PATH"
+          nohup "$srv" -m model.gguf --host 127.0.0.1 --port 8080 \
+            -c 8192 -np 1 -t "$(nproc)" --api-key "$API_KEY" > llama.log 2>&1 &
+          for i in $(seq 1 120); do
+            if curl -s http://127.0.0.1:8080/health | grep -q ok; then echo "model hazir"; break; fi
+            sleep 3
+          done
+          tail -n 5 llama.log
+
+      - name: Tunel ac
+        run: |
+          nohup ./cloudflared tunnel --url http://127.0.0.1:8080 --no-autoupdate > tunel.log 2>&1 &
+          for i in $(seq 1 40); do
+            u=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunel.log | head -1)
+            [ -n "$u" ] && break
+            sleep 3
+          done
+          echo "$u" > tunel.url
+          test -n "$u"
+
+      - name: Adresi durum dalina yaz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          u=$(cat tunel.url)
+          mkdir /tmp/d && cd /tmp/d
+          git init -q
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          printf '{"url":"%s","run_id":"%s"}\n' "$u" "$GITHUB_RUN_ID" > durum.json
+          git add durum.json
+          git commit -q -m durum
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/durum
+
+      - name: Acik tut
+        run: |
+          while true; do sleep 60; done

@@ -1,0 +1,36 @@
+name: Model yukle (tek sefer)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Diskte yer ac
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          df -h /
+
+      - name: Modeli indir ve parcala
+        run: |
+          mkdir m && cd m
+          curl -L --fail --retry 5 --retry-delay 5 -o model.gguf \
+            "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-abliterated-Q4_K_M.gguf"
+          ls -la model.gguf
+          split -b 1900m -d model.gguf parca.
+          rm model.gguf
+          ls -la
+
+      - name: Release olustur ve parcalari yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view model >/dev/null 2>&1 || gh release create model \
+            --title "Model" --notes "Qwen2.5-Coder-7B abliterated Q4_K_M (parcalanmis)"
+          gh release upload model m/parca.* --clobber
+          gh release view model --json assets -q '.assets[].name'

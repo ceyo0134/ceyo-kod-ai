@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ceyo Kod AI</title>
+<style>
+:root{--bg:#0f1115;--p:#171a21;--p2:#1f232c;--t:#e8eaf0;--m:#8b93a5;--a:#6ea8ff;--r:#ff6b6b;--g:#4cd48a;--b:#2a2f3a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--p2);border:1px solid var(--b);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.pri{background:var(--a);color:#06101f;border-color:var(--a);font-weight:600}
+button.red{background:var(--r);color:#200;border-color:var(--r)}
+input,textarea,select{background:var(--p);border:1px solid var(--b);border-radius:10px;padding:9px 11px;width:100%}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;gap:6px;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));background:var(--p);border-bottom:1px solid var(--b)}
+header .t{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--m);display:inline-block;margin-right:6px}
+.dot.on{background:var(--g)}.dot.wait{background:#ffc857}
+#msgs{flex:1;overflow-y:auto;padding:12px 10px}
+.m{max-width:100%;margin:0 0 12px;padding:10px 12px;border-radius:14px;word-wrap:break-word;overflow-wrap:anywhere}
+.m.u{background:#25406b;margin-left:12%}
+.m.a{background:var(--p2);margin-right:4%}
+.m pre{background:#0a0c10;border:1px solid var(--b);border-radius:10px;padding:10px;overflow-x:auto;position:relative;margin:8px 0}
+.m pre button{position:absolute;right:6px;top:6px;padding:2px 8px;font-size:12px}
+.m code{font-family:ui-monospace,monospace;font-size:13px}
+.m :not(pre)>code{background:#0a0c10;padding:1px 5px;border-radius:5px}
+footer{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));background:var(--p);border-top:1px solid var(--b);display:flex;gap:8px;align-items:flex-end}
+footer textarea{resize:none;max-height:140px;min-height:42px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:5}
+.ov.show{display:block}
+.pn{position:absolute;top:0;bottom:0;background:var(--p);padding:12px;overflow-y:auto;width:min(88vw,380px)}
+#chats .pn{left:0}#set .pn{right:0}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}
+.ci{flex:1;padding:10px;border-radius:10px;background:var(--p2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+.ci.cur{outline:2px solid var(--a)}
+label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
+#login{position:fixed;inset:0;background:var(--bg);z-index:9;display:none;align-items:center;justify-content:center;padding:20px}
+#login .box{width:100%;max-width:380px}
+.err{color:var(--r);min-height:20px;font-size:13px}
+.hint{color:var(--m);font-size:13px}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="box">
+    <h2>Ceyo Kod AI</h2>
+    <p class="hint">GitHub token'ınla giriş yap. Token sadece bu tarayıcıda durur.</p>
+    <input id="tk" type="password" placeholder="ghp_..." autocomplete="off">
+    <p class="err" id="lerr"></p>
+    <button class="pri" id="lgo" style="width:100%">Giriş</button>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <button id="bch">☰</button>
+    <div class="t"><span class="dot" id="dot"></span><span id="st">Kapalı</span></div>
+    <button id="bpw" class="pri">Aç</button>
+    <button id="bset">⚙</button>
+  </header>
+  <div id="msgs"></div>
+  <footer>
+    <textarea id="inp" rows="1" placeholder="Bir şey yaz..."></textarea>
+    <button id="snd" class="pri">Gönder</button>
+  </footer>
+</div>
+
+<div class="ov" id="chats" data-close>
+  <div class="pn">
+    <div class="row"><button class="pri" id="newc" style="flex:1">+ Yeni sohbet</button><button id="xc">✕</button></div>
+    <div id="clist"></div>
+  </div>
+</div>
+
+<div class="ov" id="set" data-close>
+  <div class="pn">
+    <div class="row"><b style="flex:1">Ayarlar</b><button id="xs">✕</button></div>
+    <label>Sistem mesajı</label>
+    <textarea id="s_sys" rows="6"></textarea>
+    <label>Sıcaklık (yaratıcılık): <span id="v_temp"></span></label>
+    <input id="s_temp" type="range" min="0" max="1.5" step="0.05">
+    <label>Top-P: <span id="v_top"></span></label>
+    <input id="s_top" type="range" min="0.1" max="1" step="0.05">
+    <label>En fazla cevap uzunluğu (token)</label>
+    <input id="s_max" type="number" min="64" max="4096" step="64">
+    <label>Hatırlama miktarı (karakter, eski mesajlar kırpılır)</label>
+    <input id="s_mem" type="number" min="2000" max="60000" step="1000">
+    <label>Repo (sahip/ad)</label>
+    <input id="s_repo">
+    <div class="row" style="margin-top:16px"><button id="s_save" class="pri" style="flex:1">Kaydet</button></div>
+    <div class="row"><button id="s_exp" style="flex:1">Sohbetleri indir</button><button id="s_imp" style="flex:1">İçe aktar</button></div>
+    <div class="row"><button id="s_del" class="red" style="flex:1">Tüm sohbetleri sil</button></div>
+    <div class="row"><button id="s_out" style="flex:1">Çıkış (token'ı sil)</button></div>
+    <p class="hint">Sohbetler sadece bu tarayıcıda saklanır, hiçbir sunucuya kaydedilmez.</p>
+    <input type="file" id="s_file" accept=".json" style="display:none">
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const DEF={sys:"Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.",temp:0.4,top:0.9,max:1536,mem:16000,repo:"ceyo0134/ceyo-kod-ai"};
+let S=Object.assign({},DEF,LS("ceyo_set")||{});
+let token=LS("ceyo_tk");
+let chats=LS("ceyo_chats")||[];
+let cur=LS("ceyo_cur");
+let srv={url:null,key:null,ready:false,runId:null};
+let busy=false,ctl=null,poll=null;
+
+const gh=(p,o={})=>fetch("https://api.github.com"+p,Object.assign({},o,{headers:Object.assign({"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"},o.headers||{})}));
+const save=()=>{LS("ceyo_chats",chats);LS("ceyo_cur",cur)};
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+/* ---------- giriş ---------- */
+async function login(t){
+  $("lerr").textContent="";
+  token=t;
+  try{
+    const r=await gh("/repos/"+S.repo);
+    if(!r.ok)throw new Error(r.status==401?"Token geçersiz.":"Repoya erişilemedi ("+r.status+").");
+    const d=await r.json();
+    if(!d.permissions||!d.permissions.push)throw new Error("Bu token'ın repoda yazma yetkisi yok.");
+    LS("ceyo_tk",t);$("login").style.display="none";start();
+  }catch(e){token=null;$("login").style.display="flex";$("lerr").textContent=e.message}
+}
+$("lgo").onclick=()=>{const t=$("tk").value.trim();if(t)login(t)};
+
+/* ---------- sunucu durumu ---------- */
+function setSt(txt,cls){$("st").textContent=txt;$("dot").className="dot "+(cls||"");}
+async function check(){
+  try{
+    const r=await gh("/repos/"+S.repo+"/actions/workflows/sohbet.yml/runs?per_page=1");
+    if(!r.ok){setSt("Durum alınamadı ("+r.status+")");return}
+    const run=(await r.json()).workflow_runs[0];
+    if(!run||run.status==="completed"||run.status==="cancelled"){srv={url:null,key:null,ready:false,runId:null};setSt("Kapalı");$("bpw").textContent="Aç";$("bpw").className="pri";return}
+    srv.runId=run.id;$("bpw").textContent="Kapat";$("bpw").className="red";
+    if(srv.ready&&srv.url){setSt("Hazır","on");return}
+    setSt("Açılıyor... (model yükleniyor)","wait");
+    const d=await gh("/repos/"+S.repo+"/contents/durum.json?ref=durum",{headers:{"Accept":"application/vnd.github.raw+json"}});
+    if(!d.ok)return;
+    const j=await d.json();
+    if(String(j.run_id)!==String(run.id))return;
+    const v=await gh("/repos/"+S.repo+"/actions/variables/API_KEY");
+    if(!v.ok)return;
+    srv.key=(await v.json()).value;srv.url=j.url;
+    try{const h=await fetch(srv.url+"/health");if(h.ok){srv.ready=true;setSt("Hazır","on")}}catch(e){}
+  }catch(e){setSt("Bağlantı hatası")}
+}
+function startPoll(){clearInterval(poll);check();poll=setInterval(check,6000)}
+$("bpw").onclick=async()=>{
+  if(srv.runId){
+    if(!confirm("Sunucu kapatılsın mı?"))return;
+    await gh("/repos/"+S.repo+"/actions/runs/"+srv.runId+"/cancel",{method:"POST"});
+    srv={url:null,key:null,ready:false,runId:null};setSt("Kapanıyor...");
+  }else{
+    const r=await gh("/repos/"+S.repo+"/actions/workflows/sohbet.yml/dispatches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
+    setSt(r.ok?"Açılıyor... (1-3 dk)":"Açılamadı ("+r.status+")","wait");
+  }
+  setTimeout(check,2500);
+};
+
+/* ---------- sohbetler ---------- */
+function curChat(){return chats.find(c=>c.id===cur)}
+function newChat(){const c={id:Date.now().toString(36),title:"Yeni sohbet",msgs:[]};chats.unshift(c);cur=c.id;save();render();}
+function renderList(){
+  const L=$("clist");L.innerHTML="";
+  chats.forEach(c=>{
+    const r=document.createElement("div");r.className="row";
+    const i=document.createElement("div");i.className="ci"+(c.id===cur?" cur":"");i.textContent=c.title;
+    i.onclick=()=>{cur=c.id;save();render();$("chats").classList.remove("show")};
+    const d=document.createElement("button");d.textContent="🗑";
+    d.onclick=()=>{if(confirm("Bu sohbet silinsin mi?")){chats=chats.filter(x=>x.id!==c.id);if(cur===c.id)cur=chats[0]?chats[0].id:null;if(!cur)return newChat();save();render()}};
+    r.append(i,d);L.append(r);
+  });
+}
+function md(t){
+  const parts=t.split(/```/);
+  return parts.map((p,i)=>{
+    if(i%2===1){
+      const nl=p.indexOf("\n");const code=nl>=0?p.slice(nl+1):p;
+      return '<pre><button onclick="cp(this)">Kopyala</button><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
+    }
+    return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
+  }).join("");
+}
+function cp(b){navigator.clipboard&&navigator.clipboard.writeText(b.nextSibling.textContent);b.textContent="Kopyalandı";setTimeout(()=>b.textContent="Kopyala",1200)}
+function render(){
+  renderList();
+  const c=curChat();const M=$("msgs");M.innerHTML="";
+  if(!c)return;
+  if(!c.msgs.length)M.innerHTML='<p class="hint" style="text-align:center;margin-top:40px">Sohbet bu tarayıcıda saklanır.<br>Önce sağ üstten sunucuyu aç.</p>';
+  c.msgs.forEach(m=>{const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.innerHTML=m.role==="user"?esc(m.content).replace(/\n/g,"<br>"):md(m.content);M.append(d)});
+  M.scrollTop=M.scrollHeight;
+}
+function buildMsgs(c){
+  const out=[];let n=0;
+  for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>S.mem&&out.length>0)break;out.unshift(c.msgs[i])}
+  return [{role:"system",content:S.sys}].concat(out);
+}
+async function send(){
+  if(busy){ctl&&ctl.abort();return}
+  const txt=$("inp").value.trim();if(!txt)return;
+  if(!srv.ready){alert("Sunucu hazır değil. Önce 'Aç' düğmesine bas ve 'Hazır' yazısını bekle.");return}
+  if(!curChat())newChat();
+  const c=curChat();
+  c.msgs.push({role:"user",content:txt});
+  if(c.title==="Yeni sohbet")c.title=txt.slice(0,40);
+  const a={role:"assistant",content:""};c.msgs.push(a);
+  $("inp").value="";autoh();save();render();
+  busy=true;$("snd").textContent="Durdur";ctl=new AbortController();
+  const M=$("msgs");const last=()=>M.lastElementChild;
+  try{
+    const r=await fetch(srv.url+"/v1/chat/completions",{method:"POST",signal:ctl.signal,
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+srv.key},
+      body:JSON.stringify({messages:buildMsgs({msgs:c.msgs.slice(0,-1)}),stream:true,temperature:+S.temp,top_p:+S.top,max_tokens:+S.max})});
+    if(!r.ok)throw new Error("Sunucu hatası "+r.status);
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split("\n");buf=lines.pop();
+      for(const l of lines){
+        if(!l.startsWith("data:"))continue;const j=l.slice(5).trim();if(j==="[DONE]")continue;
+        try{const d=JSON.parse(j).choices[0].delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight}}catch(e){}
+      }
+    }
+  }catch(e){
+    if(e.name!=="AbortError"){a.content+=(a.content?"\n\n":"")+"⚠ "+e.message;}
+  }
+  if(!a.content)c.msgs.pop();
+  busy=false;$("snd").textContent="Gönder";save();render();
+}
+$("snd").onclick=send;
+function autoh(){const t=$("inp");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,140)+"px"}
+$("inp").oninput=autoh;
+
+/* ---------- paneller ---------- */
+$("bch").onclick=()=>$("chats").classList.add("show");
+$("xc").onclick=()=>$("chats").classList.remove("show");
+$("newc").onclick=()=>{newChat();$("chats").classList.remove("show")};
+$("bset").onclick=()=>{fillSet();$("set").classList.add("show")};
+$("xs").onclick=()=>$("set").classList.remove("show");
+document.querySelectorAll("[data-close]").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show")}));
+function fillSet(){$("s_sys").value=S.sys;$("s_temp").value=S.temp;$("s_top").value=S.top;$("s_max").value=S.max;$("s_mem").value=S.mem;$("s_repo").value=S.repo;$("v_temp").textContent=S.temp;$("v_top").textContent=S.top}
+$("s_temp").oninput=e=>$("v_temp").textContent=e.target.value;
+$("s_top").oninput=e=>$("v_top").textContent=e.target.value;
+$("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:+$("s_max").value||DEF.max,mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo};LS("ceyo_set",S);$("set").classList.remove("show")};
+$("s_del").onclick=()=>{if(confirm("Tüm sohbetler silinsin mi?")){chats=[];cur=null;newChat()}};
+$("s_out").onclick=()=>{if(confirm("Çıkış yapılsın mı? Sohbetler silinmez.")){localStorage.removeItem("ceyo_tk");location.reload()}};
+$("s_exp").onclick=()=>{const b=new Blob([JSON.stringify(chats)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ceyo-sohbetler.json";a.click()};
+$("s_imp").onclick=()=>$("s_file").click();
+$("s_file").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(Array.isArray(j)){chats=j.concat(chats);cur=chats[0]?chats[0].id:null;save();render()}}catch(x){alert("Dosya okunamadı")}};
+
+/* ---------- başlangıç ---------- */
+function start(){if(!chats.length)newChat();else if(!curChat())cur=chats[0].id;render();startPoll()}
+if(token){login(token)}else{$("login").style.display="flex"}
+</script>
+</body>
+</html>
