@@ -65,7 +65,10 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <button id="bset">⚙</button>
   </header>
   <div id="msgs"></div>
+  <div id="chip" style="display:none;padding:6px 10px;background:var(--p);border-top:1px solid var(--b)"></div>
   <footer>
+    <button id="att" title="GLB ekle">📎</button>
+    <input type="file" id="attf" accept=".glb" style="display:none">
     <textarea id="inp" rows="1" placeholder="Bir şey yaz..."></textarea>
     <button id="snd" class="pri">Gönder</button>
   </footer>
@@ -184,6 +187,86 @@ $("bpw").onclick=async()=>{
   setTimeout(check,2500);
 };
 
+/* ---------- GLB analiz + tarayici deposu ---------- */
+const idbO=()=>new Promise((res,rej)=>{const r=indexedDB.open("ceyo",1);r.onupgradeneeded=()=>r.result.createObjectStore("files");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function idbPut(k,v){const d=await idbO();return new Promise((res,rej)=>{const t=d.transaction("files","readwrite");t.objectStore("files").put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+async function idbGet(k){const d=await idbO();return new Promise((res,rej)=>{const q=d.transaction("files").objectStore("files").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function idbDel(k){try{const d=await idbO();d.transaction("files","readwrite").objectStore("files").delete(k)}catch(e){}}
+async function dlAtt(id){const f=await idbGet(id);if(!f){alert("Dosya bu tarayıcıda bulunamadı");return}const a=document.createElement("a");a.href=URL.createObjectURL(f.blob);a.download=f.name;document.body.append(a);a.click();a.remove()}
+const fmtB=n=>n>1e6?(n/1e6).toFixed(1)+" MB":Math.round(n/1e3)+" KB";
+const r3=n=>Math.round(n*1000)/1000;
+function parseGLB(buf){
+  const dv=new DataView(buf);
+  if(buf.byteLength<20||dv.getUint32(0,true)!==0x46546C67)throw new Error("geçerli bir .glb değil");
+  let off=12,json=null;
+  while(off+8<=buf.byteLength){const len=dv.getUint32(off,true),type=dv.getUint32(off+4,true);
+    if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,off+8,len)));off+=8+len}
+  if(!json)throw new Error("JSON bölümü yok");
+  return json;
+}
+const m4mul=(a,b)=>{const o=new Array(16).fill(0);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o};
+const m4trs=(t,q,s)=>{const[x,y,z,w]=q,xx=x*x,yy=y*y,zz=z*z,xy=x*y,xz=x*z,yz=y*z,wx=w*x,wy=w*y,wz=w*z;return[(1-2*(yy+zz))*s[0],2*(xy+wz)*s[0],2*(xz-wy)*s[0],0,2*(xy-wz)*s[1],(1-2*(xx+zz))*s[1],2*(yz+wx)*s[1],0,2*(xz+wy)*s[2],2*(yz-wx)*s[2],(1-2*(xx+yy))*s[2],0,t[0],t[1],t[2],1]};
+const m4p=(m,p)=>[m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]];
+function summarizeGLB(j,name,size){
+  const L=[];const nodes=j.nodes||[],meshes=j.meshes||[],acc=j.accessors||[];
+  const bb=()=>({mn:[1e30,1e30,1e30],mx:[-1e30,-1e30,-1e30],ok:false});
+  const add=(b,p)=>{for(let i=0;i<3;i++){b.mn[i]=Math.min(b.mn[i],p[i]);b.mx[i]=Math.max(b.mx[i],p[i])}b.ok=true};
+  const all=bb();const parts=[];let verts=0,tris=0,prims=0,skinned=0;
+  const walk=(i,pm)=>{
+    const n=nodes[i];if(!n)return;
+    const local=n.matrix||m4trs(n.translation||[0,0,0],n.rotation||[0,0,0,1],n.scale||[1,1,1]);
+    const w=m4mul(pm,local);
+    if(n.mesh!==undefined&&meshes[n.mesh]){
+      const nb=bb();
+      for(const pr of meshes[n.mesh].primitives||[]){
+        prims++;const pa=acc[pr.attributes&&pr.attributes.POSITION];
+        if(pa){verts+=pa.count;
+          const ia=pr.indices!==undefined?acc[pr.indices]:null;
+          const mode=pr.mode===undefined?4:pr.mode;
+          if(mode===4)tris+=Math.floor((ia?ia.count:pa.count)/3);
+          if(pa.min&&pa.max){for(let c=0;c<8;c++){const p=[c&1?pa.max[0]:pa.min[0],c&2?pa.max[1]:pa.min[1],c&4?pa.max[2]:pa.min[2]];const q=m4p(w,p);add(nb,q);add(all,q)}}}
+      }
+      if(n.skin!==undefined)skinned++;
+      if(nb.ok)parts.push({name:n.name||meshes[n.mesh].name||("mesh"+n.mesh),sz:[nb.mx[0]-nb.mn[0],nb.mx[1]-nb.mn[1],nb.mx[2]-nb.mn[2]],c:[(nb.mx[0]+nb.mn[0])/2,(nb.mx[1]+nb.mn[1])/2,(nb.mx[2]+nb.mn[2])/2]});
+    }
+    for(const ch of n.children||[])walk(ch,w);
+  };
+  const sc=(j.scenes||[])[j.scene||0];
+  const roots=sc?sc.nodes:nodes.map((_,i)=>i);
+  const I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  for(const r of roots||[])walk(r,I);
+  L.push("Dosya: "+name+" ("+fmtB(size)+"), glTF "+((j.asset&&j.asset.version)||"2.0")+(j.asset&&j.asset.generator?", üretici: "+j.asset.generator:""));
+  if(all.ok){const sz=[0,1,2].map(i=>all.mx[i]-all.mn[i]);
+    L.push("Boyut (metre, X genişlik / Y yükseklik / Z derinlik): "+sz.map(r3).join(" x "));
+    L.push("Alt nokta Y="+r3(all.mn[1])+", üst nokta Y="+r3(all.mx[1])+", merkez X="+r3((all.mn[0]+all.mx[0])/2)+" Z="+r3((all.mn[2]+all.mx[2])/2)+(skinned?" (kemikli parça var, ölçü yaklaşık)":""));}
+  L.push("Mesh sayısı: "+meshes.length+", parça (primitive): "+prims+", node: "+nodes.length+", köşe: "+verts+", üçgen: ~"+tris);
+  const mats=j.materials||[];
+  if(mats.length){L.push("Malzemeler ("+mats.length+"): "+mats.slice(0,12).map(m=>{const pb=m.pbrMetallicRoughness||{};const c=(pb.baseColorFactor||[1,1,1,1]).slice(0,3).map(v=>Math.round(Math.pow(v,1/2.2)*255).toString(16).padStart(2,"0")).join("");return (m.name||"adsiz")+"(#"+c+(pb.baseColorTexture?",doku":"")+(m.alphaMode&&m.alphaMode!=="OPAQUE"?","+m.alphaMode:"")+")"}).join(", ")+(mats.length>12?" ...":""));}
+  const im=j.images||[];if(im.length){L.push("Doku/resim: "+im.length+" adet ("+im.slice(0,6).map(x=>{const bv=x.bufferView!==undefined?(j.bufferViews||[])[x.bufferView]:null;return (x.mimeType||"?")+(bv?" "+fmtB(bv.byteLength):"")}).join(", ")+")");}
+  const an=j.animations||[];
+  if(an.length){L.push("Animasyon ("+an.length+"): "+an.slice(0,10).map(a=>{let d=0;for(const s of a.samplers||[]){const ia=acc[s.input];if(ia&&ia.max)d=Math.max(d,ia.max[0])}return (a.name||"adsiz")+" "+r3(d)+"sn"}).join(", "));}
+  if(j.skins&&j.skins.length)L.push("Kemik sistemi (skin): "+j.skins.length+", kemik: "+j.skins.reduce((t,k)=>t+(k.joints||[]).length,0));
+  if(j.extensionsUsed&&j.extensionsUsed.length)L.push("Uzantılar: "+j.extensionsUsed.join(", "));
+  const big=parts.slice().sort((a,b)=>b.sz[0]*b.sz[1]*b.sz[2]-a.sz[0]*a.sz[1]*a.sz[2]).slice(0,25);
+  if(big.length){L.push("Parçalar (ad: boyut XxYxZ @ merkez X,Y,Z):");big.forEach(p=>L.push("- "+p.name+": "+p.sz.map(r3).join("x")+" @ "+p.c.map(r3).join(",")))}
+  const names=nodes.map(n=>n.name).filter(Boolean);
+  if(names.length)L.push("Node adları: "+names.slice(0,40).join(", ")+(names.length>40?" ...":""));
+  return L.join("\n");
+}
+let pend=null;
+function showChip(){const c=$("chip");if(!pend){c.style.display="none";c.innerHTML="";return}c.style.display="block";c.innerHTML='📎 '+esc(pend.name)+' · '+fmtB(pend.size)+' <button id="chipx" style="padding:2px 8px;margin-left:8px">✕</button>';$("chipx").onclick=()=>{idbDel(pend.id);pend=null;showChip()}}
+$("att").onclick=()=>$("attf").click();
+$("attf").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  if(!/\.glb$/i.test(f.name)){alert("Şimdilik sadece .glb dosyası eklenebilir.");return}
+  try{
+    const buf=await f.arrayBuffer();const j=parseGLB(buf);
+    const id="f"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await idbPut(id,{name:f.name,size:f.size,blob:new Blob([buf])});
+    pend={id,name:f.name,size:f.size,sum:summarizeGLB(j,f.name,f.size)};showChip();
+  }catch(x){alert("GLB okunamadı: "+x.message)}
+};
+
 /* ---------- sohbetler ---------- */
 function curChat(){return chats.find(c=>c.id===cur)}
 function newChat(){const c={id:Date.now().toString(36),title:"Yeni sohbet",msgs:[]};chats.unshift(c);cur=c.id;save();render();}
@@ -194,7 +277,7 @@ function renderList(){
     const i=document.createElement("div");i.className="ci"+(c.id===cur?" cur":"");i.textContent=c.title;
     i.onclick=()=>{cur=c.id;save();render();$("chats").classList.remove("show")};
     const d=document.createElement("button");d.textContent="🗑";
-    d.onclick=()=>{if(confirm("Bu sohbet silinsin mi?")){chats=chats.filter(x=>x.id!==c.id);if(cur===c.id)cur=chats[0]?chats[0].id:null;if(!cur)return newChat();save();render()}};
+    d.onclick=()=>{if(confirm("Bu sohbet silinsin mi?")){c.msgs.forEach(m=>{if(m.att)idbDel(m.att.id)});chats=chats.filter(x=>x.id!==c.id);if(cur===c.id)cur=chats[0]?chats[0].id:null;if(!cur)return newChat();save();render()}};
     r.append(i,d);L.append(r);
   });
 }
@@ -311,23 +394,26 @@ function render(){
   const c=curChat();const M=$("msgs");M.innerHTML="";
   if(!c)return;
   if(!c.msgs.length)M.innerHTML='<p class="hint" style="text-align:center;margin-top:40px">Sohbet bu tarayıcıda saklanır.<br>Önce sağ üstten sunucuyu aç.</p>';
-  c.msgs.forEach(m=>{const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.innerHTML=m.role==="user"?esc(m.content).replace(/\n/g,"<br>"):md(m.content);M.append(d)});
+  c.msgs.forEach(m=>{const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.innerHTML=m.role==="user"?esc(m.disp!==undefined?m.disp:m.content).replace(/\n/g,"<br>")+(m.att?'<div style="margin-top:6px;padding:6px 8px;background:#0006;border-radius:8px;cursor:pointer" onclick="dlAtt(\''+m.att.id+'\')">📎 '+esc(m.att.name)+' · '+fmtB(m.att.size)+' <span class="hint">(indir)</span></div>':""):md(m.content);M.append(d)});
   M.scrollTop=M.scrollHeight;
 }
 function buildMsgs(c){
   const out=[];let n=0;
   const lim=Math.min(S.mem,{"30b":14000,"14b":20000}[srv.model||S.model]||S.mem);
   for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>lim&&out.length>0)break;out.unshift(c.msgs[i])}
-  return [{role:"system",content:S.sys+" KURAL (sadece kullanıcı web sayfası, site, oyun veya HTML isterse geçerli; sohbette yok say): Böyle bir şey istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
+  return [{role:"system",content:S.sys+" Kullanıcı GLB (3D model) eklerse sana dosyanın ölçüm özeti metin olarak gelir; 3D'yi göremezsin ama bu ölçülere göre yardım et. KURAL (sadece kullanıcı web sayfası, site, oyun veya HTML isterse geçerli; sohbette yok say): Böyle bir şey istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
 }
 async function send(){
   if(busy){ctl&&ctl.abort();return}
-  const txt=$("inp").value.trim();if(!txt)return;
+  let txt=$("inp").value.trim();if(!txt&&!pend)return;
   if(!srv.ready){alert("Sunucu hazır değil. Önce 'Aç' düğmesine bas ve 'Hazır' yazısını bekle.");return}
   if(!curChat())newChat();
   const c=curChat();
-  c.msgs.push({role:"user",content:txt});
-  if(c.title==="Yeni sohbet")c.title=txt.slice(0,40);
+  const att=pend;pend=null;showChip();
+  const um={role:"user",content:(txt||(att?"Bu 3D modeli incele.":""))+(att?"\n\n[Ekli GLB dosyasının ölçüm özeti — dosyayı görmezsin, bu ölçülere göre cevap ver]\n"+att.sum:"")};
+  if(att){um.disp=txt;um.att={id:att.id,name:att.name,size:att.size}}
+  c.msgs.push(um);
+  if(c.title==="Yeni sohbet")c.title=(txt||(att&&att.name)||"").slice(0,40);
   const a={role:"assistant",content:""};c.msgs.push(a);
   $("inp").value="";autoh();save();render();
   busy=true;$("snd").textContent="Durdur";ctl=new AbortController();
