@@ -203,13 +203,14 @@ function md(t){
       const lang=(nl>=0?p.slice(0,nl):"").trim().toLowerCase();
       const ext=extOf(lang,code);
       const runb=(ext==="html"||ext==="js"||ext==="py")?'<button class="pri" onclick="runCode(this)">▶ Çalıştır</button>':"";
+      const realb=RUNX.has(ext)?'<button onclick="realRun(this)">🖥 Gerçek ortam</button>':"";
       const apkb=ext==="html"?'<button onclick="apkBuild(this)">📦 APK yap</button>':"";
-      return '<pre data-ext="'+ext+'"><div class="tb">'+runb+apkb+'<button onclick="cp(this)">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button></div><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
+      return '<pre data-ext="'+ext+'"><div class="tb">'+runb+realb+apkb+'<button onclick="cp(this)">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button></div><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
     }
     return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
   }).join("");
 }
-const EXT={python:"py",py:"py",javascript:"js",js:"js",node:"js",typescript:"ts",ts:"ts",html:"html",css:"css",json:"json",java:"java",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",bash:"sh",sh:"sh",shell:"sh",zsh:"sh",kotlin:"kt",kt:"kt",php:"php",go:"go",golang:"go",rust:"rs",rs:"rs",ruby:"rb",rb:"rb",lua:"lua",sql:"sql",xml:"xml",yaml:"yml",yml:"yml",markdown:"md",md:"md",swift:"swift",dart:"dart",r:"r",powershell:"ps1",batch:"bat",bat:"bat",dockerfile:"Dockerfile",toml:"toml",ini:"ini",jsx:"jsx",tsx:"tsx",vue:"vue",gdscript:"gd",glsl:"glsl"};
+const EXT={python:"py",py:"py",javascript:"js",js:"js",node:"js",typescript:"ts",ts:"ts",html:"html",css:"css",json:"json",java:"java",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",bash:"sh",sh:"sh",shell:"sh",zsh:"sh",kotlin:"kt",kt:"kt",php:"php",go:"go",golang:"go",perl:"pl",rust:"rs",rs:"rs",ruby:"rb",rb:"rb",lua:"lua",sql:"sql",xml:"xml",yaml:"yml",yml:"yml",markdown:"md",md:"md",swift:"swift",dart:"dart",r:"r",powershell:"ps1",batch:"bat",bat:"bat",dockerfile:"Dockerfile",toml:"toml",ini:"ini",jsx:"jsx",tsx:"tsx",vue:"vue",gdscript:"gd",glsl:"glsl"};
 function extOf(lang,code){
   if(EXT[lang])return EXT[lang];
   const c=code.trim();
@@ -226,6 +227,33 @@ function dl(b){
   const pre=b.closest("pre"),ext=pre.dataset.ext,code=pre.querySelector("code").textContent;
   const name=ext==="Dockerfile"?"Dockerfile":"kod."+ext;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code],{type:"text/plain"}));a.download=name;document.body.append(a);a.click();a.remove();
+}
+const RUNX=new Set(["py","c","cpp","java","cs","go","rs","js","rb","php","sh","lua","pl"]);
+let realPoll=null;
+async function realRun(b){
+  const ext=b.closest("pre").dataset.ext,code=b.closest("pre").querySelector("code").textContent;
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>(x%36).toString(36)).join("");
+  const J={"Content-Type":"application/json"};
+  apkMsg("Kod gönderiliyor...");
+  try{
+    const path="/repos/"+S.repo+"/contents/calistir/kod."+ext;
+    let sha;const g=await gh(path+"?ref=main");if(g.ok)sha=(await g.json()).sha;
+    const put=await gh(path,{method:"PUT",headers:J,body:JSON.stringify({message:"calistir: kod",content:btoa(unescape(encodeURIComponent(code))),sha,branch:"main"})});
+    if(!put.ok){apkMsg("Kod gönderilemedi ("+put.status+")");return}
+    const r=await gh("/repos/"+S.repo+"/actions/workflows/calistir.yml/dispatches",{method:"POST",headers:J,body:JSON.stringify({ref:"main",inputs:{ext,id}})});
+    if(!r.ok){apkMsg("Başlatılamadı ("+r.status+")");return}
+    apkMsg("Gerçek ortamda çalışıyor... (30-90 sn, eksik paketleri kendisi kurar)");
+    clearInterval(realPoll);let n=0;
+    realPoll=setInterval(async()=>{
+      if(++n>60){clearInterval(realPoll);apkMsg("Zaman aşımı. GitHub'da Actions sekmesine bak.");return}
+      const q=await gh("/repos/"+S.repo+"/contents/cikti.json?ref=cikti&t="+Date.now(),{headers:{"Accept":"application/vnd.github.raw+json"}});
+      if(!q.ok)return;
+      let j;try{j=await q.json()}catch(e){return}
+      if(j.id!==id)return;
+      clearInterval(realPoll);
+      apkMsg((j.kod===0?"✅ Bitti":"❌ Çıkış kodu "+j.kod)+'<pre style="white-space:pre-wrap;max-height:50vh;overflow:auto;background:#0a0c10;padding:8px;border-radius:8px;margin:8px 0 0;font-size:12px">'+esc(j.cikti||"(çıktı yok)")+'</pre>');
+    },5000);
+  }catch(e){apkMsg("Hata: "+e.message)}
 }
 let apkPoll=null;
 function apkMsg(h){$("apkt").innerHTML=h;$("apk").style.display="block"}
