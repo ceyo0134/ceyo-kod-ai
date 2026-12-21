@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "7b, 14b, 30b, 30c, oss, gem veya glm"
+        description: "7b, 14b, 30b, 30c, oss, gem, glm veya dsc"
         default: "7b"
 
 permissions:
@@ -23,8 +23,26 @@ jobs:
       - name: Modeli indir ve parcala
         env:
           MODEL: ${{ inputs.model }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir m && cd m
+          if [ "$MODEL" = "dsc" ]; then
+            # Sadece Q8_0 (16.7 GB) var: indir, Q4_K_M'e kucult (16 GB RAM'e sigsin), sonra parcala
+            curl -L --fail --retry 5 --retry-delay 5 -o in.gguf "https://huggingface.co/arhamania/DeepSeek-Coder-V2-Lite-Instruct-abliterated-GGUF/resolve/main/DeepSeek-Coder-V2-Lite-Instruct-abliterated-Q8_0.gguf"
+            ls -la in.gguf
+            gh api 'repos/ggml-org/llama.cpp/releases?per_page=15' > ../rel.json
+            url=$(jq -r '.[].assets[].browser_download_url' ../rel.json | grep -E 'ubuntu-x64\.(zip|tar\.gz)$' | grep -v -E 'vulkan|rocm|openvino|sycl|cuda' | head -1)
+            echo "llama.cpp: $url"; test -n "$url"
+            mkdir ../ll && curl -L --fail -o ../ll/paket "$url" && (cd ../ll && case "$url" in *.zip) unzip -q paket;; *) tar xzf paket;; esac)
+            q=$(find ../ll -name llama-quantize -type f | head -1); chmod +x "$q"
+            export LD_LIBRARY_PATH="$(dirname "$q"):$LD_LIBRARY_PATH"
+            "$q" --allow-requantize in.gguf out.gguf Q4_K_M
+            ls -la out.gguf
+            split -b 1900m -d out.gguf parca.
+            rm -f in.gguf out.gguf
+            ls -la
+            exit 0
+          fi
           if [ "$MODEL" = "gem" ]; then
             URL="https://huggingface.co/mradermacher/Huihui-gemma-4-26B-A4B-it-abliterated-GGUF/resolve/main/Huihui-gemma-4-26B-A4B-it-abliterated.Q3_K_S.gguf"
           elif [ "$MODEL" = "glm" ]; then
@@ -48,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model }}
         run: |
-          if [ "$MODEL" = "gem" ]; then TAG=modelgem; elif [ "$MODEL" = "glm" ]; then TAG=modelglm; elif [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
+          if [ "$MODEL" = "dsc" ]; then TAG=modeldsc; elif [ "$MODEL" = "gem" ]; then TAG=modelgem; elif [ "$MODEL" = "glm" ]; then TAG=modelglm; elif [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "Model $MODEL" --notes "$MODEL abliterated (parcalanmis)"
           gh release upload "$TAG" m/parca.* --clobber --repo "$GITHUB_REPOSITORY"
