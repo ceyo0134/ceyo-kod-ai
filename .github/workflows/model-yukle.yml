@@ -2,6 +2,10 @@ name: Model yukle (tek sefer)
 
 on:
   workflow_dispatch:
+    inputs:
+      model:
+        description: "7b veya 14b"
+        default: "7b"
 
 permissions:
   contents: write
@@ -9,7 +13,7 @@ permissions:
 jobs:
   yukle:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - name: Diskte yer ac
         run: |
@@ -17,20 +21,25 @@ jobs:
           df -h /
 
       - name: Modeli indir ve parcala
+        env:
+          MODEL: ${{ inputs.model }}
         run: |
           mkdir m && cd m
-          curl -L --fail --retry 5 --retry-delay 5 -o model.gguf \
-            "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-abliterated-Q4_K_M.gguf"
-          ls -la model.gguf
-          split -b 1900m -d model.gguf parca.
-          rm model.gguf
+          if [ "$MODEL" = "14b" ]; then
+            URL="https://huggingface.co/mradermacher/Qwen2.5-Coder-14B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-Coder-14B-Instruct-abliterated.Q4_K_M.gguf"
+          else
+            URL="https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-abliterated-Q4_K_M.gguf"
+          fi
+          curl -L --fail --retry 5 --retry-delay 5 "$URL" | split -b 1900m -d - parca.
           ls -la
 
       - name: Release olustur ve parcalari yukle
         env:
           GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ inputs.model }}
         run: |
-          gh release view model --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create model --repo "$GITHUB_REPOSITORY" \
-            --title "Model" --notes "Qwen2.5-Coder-7B abliterated Q4_K_M (parcalanmis)"
-          gh release upload model m/parca.* --clobber --repo "$GITHUB_REPOSITORY"
-          gh release view model --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
+          if [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "Model $MODEL" --notes "Qwen2.5-Coder $MODEL abliterated Q4_K_M (parcalanmis)"
+          gh release upload "$TAG" m/parca.* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
