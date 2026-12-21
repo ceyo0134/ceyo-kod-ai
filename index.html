@@ -99,7 +99,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <label>Düşünme seviyesi (sadece GPT-OSS; yüksek = daha doğru ama yavaş, hemen etki eder)</label>
     <select id="s_eff"><option value="low">Düşük (hızlı)</option><option value="medium">Orta</option><option value="high">Yüksek (en doğru, yavaş)</option></select>
     <label>Model</label>
-    <select id="s_model_sel"><option value="30b">1. Qwen3 30B-A3B eski (kararsız)</option><option value="7b">2. Qwen2.5-Coder 7B (en hafif)</option><option value="dsc">3. DeepSeek-Coder-V2-Lite 16B filtresiz (kod, hızlı)</option><option value="14b">4. Qwen2.5-Coder 14B (yavaş)</option><option value="oss">5. GPT-OSS 20B filtresiz (düşünür)</option><option value="gem">6. Gemma 4 26B filtresiz (hızlı)</option><option value="30c">7. Qwen3-Coder 30B-A3B (kod modeli, hızlı)</option><option value="glm">8. GLM-4.7-Flash filtresiz (en güçlü, kodda iyi, düşünür)</option></select>
+    <select id="s_model_sel"><option value="30b">1. Qwen3 30B-A3B eski (kararsız)</option><option value="7b">2. Qwen2.5-Coder 7B (en hafif)</option><option value="srv">3. Sarvam 30B filtresiz (Hint dilleri odaklı, düşünür)</option><option value="dsc">4. DeepSeek-Coder-V2-Lite 16B filtresiz (kod, hızlı)</option><option value="14b">5. Qwen2.5-Coder 14B (yavaş)</option><option value="phi">6. Phi-4 14B filtresiz (Microsoft, mantık güçlü)</option><option value="oss">7. GPT-OSS 20B filtresiz (düşünür)</option><option value="gem">8. Gemma 4 26B filtresiz (hızlı)</option><option value="30c">9. Qwen3-Coder 30B-A3B (kod modeli, hızlı)</option><option value="glm">10. GLM-4.7-Flash filtresiz (en güçlü, kodda iyi, düşünür)</option></select>
     <label>Repo (sahip/ad)</label>
     <input id="s_repo">
     <div class="row" style="margin-top:16px"><button id="s_save" class="pri" style="flex:1">Kaydet</button></div>
@@ -468,7 +468,7 @@ function render(){
 }
 function buildMsgs(c){
   const out=[];let n=0;
-  const lim=Math.min(S.mem,{"dsc":20000,"gem":14000,"glm":14000,"oss":14000,"30c":14000,"30b":14000,"14b":20000}[srv.model||S.model]||S.mem);
+  const lim=Math.min(S.mem,{"srv":12000,"phi":20000,"dsc":20000,"gem":14000,"glm":14000,"oss":14000,"30c":14000,"30b":14000,"14b":20000}[srv.model||S.model]||S.mem);
   for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>lim&&out.length>0)break;out.unshift(c.msgs[i])}
   return [{role:"system",content:S.sys+" Kullanıcı GLB (3D model) eklerse sana dosyanın ölçüm özeti metin olarak gelir; 3D'yi göremezsin ama bu ölçülere göre yardım et. KURAL (sadece kullanıcı web sayfası, site, oyun veya HTML isterse geçerli; sohbette yok say): Böyle bir şey istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
 }

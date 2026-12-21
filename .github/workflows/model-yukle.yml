@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "7b, 14b, 30b, 30c, oss, gem, glm veya dsc"
+        description: "7b, 14b, 30b, 30c, oss, gem, glm, dsc, srv veya phi"
         default: "7b"
 
 permissions:
@@ -43,7 +43,11 @@ jobs:
             ls -la
             exit 0
           fi
-          if [ "$MODEL" = "gem" ]; then
+          if [ "$MODEL" = "srv" ]; then
+            URL="https://huggingface.co/mradermacher/sarvam-30b-uncensored-GGUF/resolve/main/sarvam-30b-uncensored.Q3_K_S.gguf"
+          elif [ "$MODEL" = "phi" ]; then
+            URL="https://huggingface.co/ThalisAI/phi-4-heretic/resolve/main/phi-4-heretic-Q4_K_M.gguf"
+          elif [ "$MODEL" = "gem" ]; then
             URL="https://huggingface.co/mradermacher/Huihui-gemma-4-26B-A4B-it-abliterated-GGUF/resolve/main/Huihui-gemma-4-26B-A4B-it-abliterated.Q3_K_S.gguf"
           elif [ "$MODEL" = "glm" ]; then
             URL="https://huggingface.co/mradermacher/Huihui-GLM-4.7-Flash-abliterated-GGUF/resolve/main/Huihui-GLM-4.7-Flash-abliterated.Q3_K_S.gguf"
@@ -66,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model }}
         run: |
-          if [ "$MODEL" = "dsc" ]; then TAG=modeldsc; elif [ "$MODEL" = "gem" ]; then TAG=modelgem; elif [ "$MODEL" = "glm" ]; then TAG=modelglm; elif [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
+          if [ "$MODEL" = "srv" ]; then TAG=modelsrv; elif [ "$MODEL" = "phi" ]; then TAG=modelphi; elif [ "$MODEL" = "dsc" ]; then TAG=modeldsc; elif [ "$MODEL" = "gem" ]; then TAG=modelgem; elif [ "$MODEL" = "glm" ]; then TAG=modelglm; elif [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "Model $MODEL" --notes "$MODEL abliterated (parcalanmis)"
           gh release upload "$TAG" m/parca.* --clobber --repo "$GITHUB_REPOSITORY"
