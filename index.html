@@ -187,12 +187,32 @@ function md(t){
   return parts.map((p,i)=>{
     if(i%2===1){
       const nl=p.indexOf("\n");const code=nl>=0?p.slice(nl+1):p;
-      return '<pre><button onclick="cp(this)">Kopyala</button><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
+      const lang=(nl>=0?p.slice(0,nl):"").trim().toLowerCase();
+      const ext=extOf(lang,code);
+      return '<pre data-ext="'+ext+'"><button onclick="cp(this)" style="right:78px">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
     }
     return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
   }).join("");
 }
-function cp(b){navigator.clipboard&&navigator.clipboard.writeText(b.nextSibling.textContent);b.textContent="Kopyalandı";setTimeout(()=>b.textContent="Kopyala",1200)}
+const EXT={python:"py",py:"py",javascript:"js",js:"js",node:"js",typescript:"ts",ts:"ts",html:"html",css:"css",json:"json",java:"java",c:"c",cpp:"cpp","c++":"cpp",csharp:"cs","c#":"cs",cs:"cs",bash:"sh",sh:"sh",shell:"sh",zsh:"sh",kotlin:"kt",kt:"kt",php:"php",go:"go",golang:"go",rust:"rs",rs:"rs",ruby:"rb",rb:"rb",lua:"lua",sql:"sql",xml:"xml",yaml:"yml",yml:"yml",markdown:"md",md:"md",swift:"swift",dart:"dart",r:"r",powershell:"ps1",batch:"bat",bat:"bat",dockerfile:"Dockerfile",toml:"toml",ini:"ini",jsx:"jsx",tsx:"tsx",vue:"vue",gdscript:"gd",glsl:"glsl"};
+function extOf(lang,code){
+  if(EXT[lang])return EXT[lang];
+  const c=code.trim();
+  if(/^<!doctype html|^<html/i.test(c))return "html";
+  if(/^using\s+UnityEngine|^using\s+System/m.test(c))return "cs";
+  if(/^#include\s*</m.test(c))return "cpp";
+  if(/^(import|from)\s+\w+.*\n|^def\s+\w+\(|^print\(/m.test(c)&&!/[;{}]\s*$/m.test(c))return "py";
+  if(/^(const|let|var|function)\s|=>|console\.log/m.test(c))return "js";
+  if(/^#!\/bin\/(ba)?sh/.test(c))return "sh";
+  if(/^[\[{]/.test(c)&&/[\]}]$/.test(c))return "json";
+  return "txt";
+}
+function dl(b){
+  const pre=b.closest("pre"),ext=pre.dataset.ext,code=pre.querySelector("code").textContent;
+  const name=ext==="Dockerfile"?"Dockerfile":"kod."+ext;
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code],{type:"text/plain"}));a.download=name;document.body.append(a);a.click();a.remove();
+}
+function cp(b){navigator.clipboard&&navigator.clipboard.writeText(b.closest("pre").querySelector("code").textContent);b.textContent="Kopyalandı";setTimeout(()=>b.textContent="Kopyala",1200)}
 function render(){
   renderList();
   const c=curChat();const M=$("msgs");M.innerHTML="";
