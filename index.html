@@ -88,7 +88,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <label>Top-P: <span id="v_top"></span></label>
     <input id="s_top" type="range" min="0.1" max="1" step="0.05">
     <label>En fazla cevap uzunluğu (token)</label>
-    <input id="s_max" type="number" min="64" max="4096" step="64">
+    <input id="s_max" type="number" min="64" max="16000" step="256">
     <label>Hatırlama miktarı (karakter, eski mesajlar kırpılır)</label>
     <input id="s_mem" type="number" min="2000" max="60000" step="1000">
     <label>Model</label>
@@ -116,8 +116,9 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const OLDSYS="Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.";
-const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:1536,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
+const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:6000,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
 let S=Object.assign({},DEF,LS("ceyo_set")||{});
+if(S.max===1536){S.max=DEF.max;LS("ceyo_set",S)}
 if(S.sys===OLDSYS){S.sys=DEF.sys;if(S.temp===0.4)S.temp=DEF.temp;LS("ceyo_set",S)}
 let token=LS("ceyo_tk");
 let chats=LS("ceyo_chats")||[];
@@ -343,7 +344,7 @@ async function send(){
       const lines=buf.split("\n");buf=lines.pop();
       for(const l of lines){
         if(!l.startsWith("data:"))continue;const j=l.slice(5).trim();if(j==="[DONE]")continue;
-        try{const d=JSON.parse(j).choices[0].delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight;if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
+        try{const o=JSON.parse(j).choices[0];if(o.finish_reason==='length'){a.content+='\n\n⚠ Cevap uzunluk sınırında kesildi. "devam et" yazabilirsin.';last().innerHTML=md(a.content)}const d=o.delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight;if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
       }
     }
   }catch(e){
