@@ -1,0 +1,54 @@
+name: Kod calistir
+
+on:
+  workflow_dispatch:
+    inputs:
+      ext:
+        description: Dil uzantisi
+        default: py
+      id:
+        description: Istek kimligi
+        default: x
+
+permissions:
+  contents: write
+
+jobs:
+  calistir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Girdileri dogrula
+        env:
+          EXT_IN: ${{ inputs.ext }}
+          ID_IN: ${{ inputs.id }}
+        run: |
+          echo "$EXT_IN" | grep -Eq '^[a-z]{1,4}$' || { echo "gecersiz ext"; exit 1; }
+          echo "$ID_IN" | grep -Eq '^[a-z0-9]{4,40}$' || { echo "gecersiz id"; exit 1; }
+
+      - name: Kodu calistir
+        env:
+          EXT: ${{ inputs.ext }}
+        run: bash .github/scripts/calistir.sh
+
+      - name: Ciktiyi yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_IN: ${{ inputs.id }}
+          EXT_IN: ${{ inputs.ext }}
+        run: |
+          mkdir /tmp/d && cd /tmp/d && git init -q
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          python3 - <<'PY'
+          import json, os
+          out = open('/tmp/cikti.txt', errors='replace').read()
+          if len(out) > 20000: out = out[:20000] + '\n[... kisaltildi]'
+          kod = int(open('/tmp/kod.txt').read().strip() or 0)
+          json.dump({'id': os.environ['ID_IN'], 'ext': os.environ['EXT_IN'], 'kod': kod, 'cikti': out}, open('cikti.json', 'w'))
+          PY
+          git add cikti.json && git commit -q -m cikti
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/cikti
