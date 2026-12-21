@@ -51,7 +51,7 @@ jobs:
           chmod +x "$srv"
           export LD_LIBRARY_PATH="$(dirname "$srv"):$LD_LIBRARY_PATH"
           nohup "$srv" -m model.gguf --host 127.0.0.1 --port 8080 \
-            -c 8192 -np 1 -t "$(nproc)" --api-key "$API_KEY" > llama.log 2>&1 &
+            -c 16384 -np 1 -t "$(nproc)" --api-key "$API_KEY" > llama.log 2>&1 &
           for i in $(seq 1 120); do
             if curl -s http://127.0.0.1:8080/health | grep -q ok; then echo "model hazir"; break; fi
             sleep 3
