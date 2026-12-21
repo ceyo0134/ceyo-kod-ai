@@ -26,10 +26,14 @@ jobs:
           ls -la model.gguf
 
       - name: llama.cpp ve cloudflared indir
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest > rel.json
-          url=$(jq -r '.assets[].browser_download_url' rel.json | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
+          gh api repos/ggml-org/llama.cpp/releases/latest > rel.json
+          jq -r '.assets[].name' rel.json
+          url=$(jq -r '.assets[].browser_download_url' rel.json | grep -E 'ubuntu-x64\.(zip|tar\.gz)$' | grep -v -E 'vulkan|rocm|openvino|sycl|cuda' | head -1)
           echo "llama.cpp: $url"
+          test -n "$url"
           mkdir llama && cd llama
           curl -L --fail -o paket "$url"
           case "$url" in
