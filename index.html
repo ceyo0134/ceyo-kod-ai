@@ -23,7 +23,11 @@ header .t{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflo
 .m.u{background:#25406b;margin-left:12%}
 .m.a{background:var(--p2);margin-right:4%}
 .m pre{background:#0a0c10;border:1px solid var(--b);border-radius:10px;padding:10px;overflow-x:auto;position:relative;margin:8px 0}
-.m pre button{position:absolute;right:6px;top:6px;padding:2px 8px;font-size:12px}
+.m pre button{padding:3px 9px;font-size:12px}
+.tb{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:8px}
+#run{background:var(--bg)}
+#run .pn2{position:absolute;inset:0;display:flex;flex-direction:column}
+#run iframe{flex:1;border:0;background:#fff;width:100%}
 .m code{font-family:ui-monospace,monospace;font-size:13px}
 .m :not(pre)>code{background:#0a0c10;padding:1px 5px;border-radius:5px}
 footer{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));background:var(--p);border-top:1px solid var(--b);display:flex;gap:8px;align-items:flex-end}
@@ -98,6 +102,11 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <input type="file" id="s_file" accept=".json" style="display:none">
   </div>
 </div>
+
+<div class="ov" id="run"><div class="pn2">
+  <div class="row" style="padding:8px 10px;margin:0;background:var(--p)"><b style="flex:1" id="runt">Çalışma ortamı</b><button id="runr">↻ Yeniden</button><button id="runx">✕ Kapat</button></div>
+  <iframe id="runf" sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>
+</div></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -189,7 +198,8 @@ function md(t){
       const nl=p.indexOf("\n");const code=nl>=0?p.slice(nl+1):p;
       const lang=(nl>=0?p.slice(0,nl):"").trim().toLowerCase();
       const ext=extOf(lang,code);
-      return '<pre data-ext="'+ext+'"><button onclick="cp(this)" style="right:78px">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
+      const runb=(ext==="html"||ext==="js"||ext==="py")?'<button class="pri" onclick="runCode(this)">▶ Çalıştır</button>':"";
+      return '<pre data-ext="'+ext+'"><div class="tb">'+runb+'<button onclick="cp(this)">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button></div><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
     }
     return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
   }).join("");
@@ -212,6 +222,22 @@ function dl(b){
   const name=ext==="Dockerfile"?"Dockerfile":"kod."+ext;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code],{type:"text/plain"}));a.download=name;document.body.append(a);a.click();a.remove();
 }
+let lastRun="";
+function esc2(t){return t.replace(/<\/(script)/gi,"<\\/$1")}
+function runCode(b){
+  const pre=b.closest("pre"),ext=pre.dataset.ext,code=pre.querySelector("code").textContent;
+  let doc;
+  const css="<style>body{background:#0f1115;color:#e8eaf0;font:14px/1.4 ui-monospace,monospace;margin:10px}pre{white-space:pre-wrap;margin:0}</style>";
+  if(ext==="html"){doc=code}
+  else if(ext==="js"){
+    doc="<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"+css+"</head><body><pre id=o></pre><script>const o=document.getElementById('o');const lg=(...a)=>{o.textContent+=a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')+'\\n'};console.log=console.info=console.warn=lg;console.error=(...a)=>lg('HATA:',...a);addEventListener('error',e=>lg('HATA: '+e.message));<\/script><script>"+esc2(code)+"<\/script></body></html>";
+  }else{
+    doc="<!DOCTYPE html><html><head><meta charset=utf-8>"+css+"</head><body><pre id=o>Python yükleniyor (ilk seferde biraz sürer)...</pre><script src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js'><\/script><script>(async()=>{const o=document.getElementById('o');try{const py=await loadPyodide();o.textContent='';py.setStdout({batched:s=>{o.textContent+=s+'\\n'}});py.setStderr({batched:s=>{o.textContent+='HATA: '+s+'\\n'}});await py.runPythonAsync("+JSON.stringify(code).replace(/<\//g,"<\\/")+")}catch(e){o.textContent+='HATA: '+e.message}})()<\/script></body></html>";
+  }
+  lastRun=doc;$("runt").textContent="Çalışma ortamı (."+ext+")";$("runf").srcdoc=doc;$("run").classList.add("show");
+}
+$("runx").onclick=()=>{$("run").classList.remove("show");$("runf").srcdoc=""};
+$("runr").onclick=()=>{$("runf").srcdoc="";setTimeout(()=>$("runf").srcdoc=lastRun,50)};
 function cp(b){navigator.clipboard&&navigator.clipboard.writeText(b.closest("pre").querySelector("code").textContent);b.textContent="Kopyalandı";setTimeout(()=>b.textContent="Kopyala",1200)}
 function render(){
   renderList();
@@ -237,7 +263,7 @@ async function send(){
   const a={role:"assistant",content:""};c.msgs.push(a);
   $("inp").value="";autoh();save();render();
   busy=true;$("snd").textContent="Durdur";ctl=new AbortController();
-  const M=$("msgs");const last=()=>M.lastElementChild;
+  const M=$("msgs");const last=()=>M.lastElementChild;let ls=Date.now();
   try{
     const r=await fetch(srv.url+"/v1/chat/completions",{method:"POST",signal:ctl.signal,
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+srv.key},
@@ -250,7 +276,7 @@ async function send(){
       const lines=buf.split("\n");buf=lines.pop();
       for(const l of lines){
         if(!l.startsWith("data:"))continue;const j=l.slice(5).trim();if(j==="[DONE]")continue;
-        try{const d=JSON.parse(j).choices[0].delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight}}catch(e){}
+        try{const d=JSON.parse(j).choices[0].delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight;if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
       }
     }
   }catch(e){
@@ -286,7 +312,7 @@ $("s_imp").onclick=()=>$("s_file").click();
 $("s_file").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(Array.isArray(j)){chats=j.concat(chats);cur=chats[0]?chats[0].id:null;save();render()}}catch(x){alert("Dosya okunamadı")}};
 
 /* ---------- başlangıç ---------- */
-function start(){if(!chats.length)newChat();else if(!curChat())cur=chats[0].id;render();startPoll()}
+function start(){chats.forEach(c=>{c.msgs=c.msgs.filter(m=>m.role==='user'||m.content)});if(!chats.length)newChat();else if(!curChat())cur=chats[0].id;render();startPoll()}
 if(token){login(token)}else{$("login").style.display="flex"}
 </script>
 </body>
