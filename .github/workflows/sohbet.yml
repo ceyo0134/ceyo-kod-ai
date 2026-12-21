@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "7b, 14b, 30b veya 30c"
+        description: "7b, 14b, 30b, 30c veya oss"
         default: "7b"
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model }}
         run: |
-          if [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
+          if [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
           mkdir -p m
           gh release download "$TAG" --pattern 'parca.*' --dir m --repo "$GITHUB_REPOSITORY"
           cat m/parca.* > model.gguf
@@ -55,7 +55,7 @@ jobs:
           MODEL: ${{ inputs.model }}
         run: |
           EXTRA=""
-          if [ "$MODEL" = "30c" ]; then CTX=8192; EXTRA="--jinja"; elif [ "$MODEL" = "30b" ]; then CTX=8192; EXTRA="--jinja --chat-template-kwargs {\"enable_thinking\":false}"; elif [ "$MODEL" = "14b" ]; then CTX=12288; else CTX=16384; fi
+          if [ "$MODEL" = "oss" ]; then CTX=8192; EXTRA="--jinja --chat-template-kwargs {\"reasoning_effort\":\"low\"}"; elif [ "$MODEL" = "30c" ]; then CTX=8192; EXTRA="--jinja"; elif [ "$MODEL" = "30b" ]; then CTX=8192; EXTRA="--jinja --chat-template-kwargs {\"enable_thinking\":false}"; elif [ "$MODEL" = "14b" ]; then CTX=12288; else CTX=16384; fi
           srv=$(find llama -name llama-server -type f | head -1)
           chmod +x "$srv"
           export LD_LIBRARY_PATH="$(dirname "$srv"):$LD_LIBRARY_PATH"
