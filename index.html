@@ -65,6 +65,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <button id="bset">⚙</button>
   </header>
   <div id="msgs"></div>
+  <div id="atst" style="display:none;padding:6px 10px;background:#12301f;color:#9be8b4;border-top:1px solid var(--b);font-size:13px"></div>
   <div id="chip" style="display:none;padding:6px 10px;background:var(--p);border-top:1px solid var(--b)"></div>
   <footer>
     <button id="att" title="GLB ekle">📎</button>
@@ -94,6 +95,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <input id="s_max" type="number" min="0" max="16000" step="256">
     <label>Hatırlama miktarı (karakter, eski mesajlar kırpılır)</label>
     <input id="s_mem" type="number" min="2000" max="60000" step="1000">
+    <label style="display:flex;gap:8px;align-items:center"><input id="s_auto" type="checkbox" style="width:auto"> Otomatik hata ayıklama (kod yazınca kendi kendine dener, hata varsa düzeltir)</label>
     <label>Model</label>
     <select id="s_model_sel"><option value="7b">Qwen2.5-Coder 7B (hızlı)</option><option value="14b">Qwen2.5-Coder 14B (daha zeki, yavaş)</option><option value="30c">Qwen3-Coder 30B-A3B (en zeki kod modeli, hızlı)</option><option value="30b">Qwen3 30B-A3B eski (kararsız)</option></select>
     <label>Repo (sahip/ad)</label>
@@ -120,7 +122,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const OLDSYS="Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.";
-const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:0,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
+const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:0,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b",auto:true};
 let S=Object.assign({},DEF,LS("ceyo_set")||{});
 if(S.max===1536||S.max===6000){S.max=DEF.max;LS("ceyo_set",S)}
 if(S.sys===OLDSYS){S.sys=DEF.sys;if(S.temp===0.4)S.temp=DEF.temp;LS("ceyo_set",S)}
@@ -420,8 +422,7 @@ async function apkBuild(b){
 }
 let lastRun="";
 function esc2(t){return t.replace(/<\/(script)/gi,"<\\/$1")}
-async function runCode(b){
-  const pre=b.closest("pre"),ext=pre.dataset.ext;let code=pre.querySelector("code").textContent;
+async function buildRunDoc(ext,code){
   if(ext==="html"&&/\.(glb|gltf)\b/i.test(code)){const g=await chatGLB();if(g){if(g.blob.size>40e6)alert("GLB çok büyük, çalıştırmada eklenmedi.");else{const du=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(g.blob)});code=glbRefs(code,du)}}}
   let doc;
   const css="<style>body{background:#0f1115;color:#e8eaf0;font:14px/1.4 ui-monospace,monospace;margin:10px}pre{white-space:pre-wrap;margin:0}</style>";
@@ -431,9 +432,13 @@ async function runCode(b){
   }else{
     doc="<!DOCTYPE html><html><head><meta charset=utf-8>"+css+"</head><body><pre id=o>Python yükleniyor (ilk seferde biraz sürer)...</pre><script src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js'><\/script><script>(async()=>{const o=document.getElementById('o');try{const py=await loadPyodide();o.textContent='';py.setStdout({batched:s=>{o.textContent+=s+'\\n'}});py.setStderr({batched:s=>{o.textContent+='HATA: '+s+'\\n'}});await py.runPythonAsync("+JSON.stringify(code).replace(/<\//g,"<\\/")+")}catch(e){o.textContent+='HATA: '+e.message}})()<\/script></body></html>";
   }
-  const CAP="<script>(function(){const P=(m)=>{try{parent.postMessage({ceyoErr:String(m).slice(0,1500)},'*')}catch(e){}};addEventListener('error',function(e){if(e.target&&e.target!==window&&(e.target.src||e.target.href)){P('Dosya yüklenemedi: '+(e.target.src||e.target.href));return}P((e.message||'Hata')+(e.lineno?' (satır '+e.lineno+')':''))},true);addEventListener('unhandledrejection',function(e){P('Promise hatası: '+(e.reason&&e.reason.message||e.reason))});const ce=console.error;console.error=function(){P('console.error: '+Array.from(arguments).map(function(x){return x&&x.message||String(x)}).join(' '));ce.apply(console,arguments)};})()<\/script>";
+  const CAP="<script>(function(){const P=(m)=>{try{parent.postMessage({ceyoErr:String(m).slice(0,1500)},'*')}catch(e){}};addEventListener('error',function(e){if(e.target&&e.target!==window&&(e.target.src||e.target.href)){P('Dosya yüklenemedi: '+(e.target.src||e.target.href));return}P((e.message||'Hata')+(e.lineno?' (satır '+e.lineno+')':''))},true);addEventListener('unhandledrejection',function(e){P('Promise hatası: '+(e.reason&&e.reason.message||e.reason))});const ce=console.error;console.error=function(){P('console.error: '+Array.from(arguments).map(function(x){return x&&x.message||String(x)}).join(' '));ce.apply(console,arguments)};(function(){var t0=Date.now(),done=0,raf=window.requestAnimationFrame;window.requestAnimationFrame=function(cb){return raf.call(window,function(ts){try{cb(ts)}finally{if(!done&&Date.now()-t0>1800){done=1;try{var cv=document.querySelector('canvas');if(cv&&cv.width*cv.height>0&&cv.clientWidth*cv.clientHeight>innerWidth*innerHeight*0.4){var c=document.createElement('canvas');c.width=c.height=16;var x=c.getContext('2d');x.drawImage(cv,0,0,16,16);var d=x.getImageData(0,0,16,16).data,u=1;for(var i=4;i<d.length;i+=4){if(d[i]!==d[0]||d[i+1]!==d[1]||d[i+2]!==d[2]){u=0;break}}if(u)P('Ekran boş: canvas tamamen tek renk, hiçbir şey çizilmiyor (sahne, kamera, ışık veya çizim döngüsünü kontrol et)')}}catch(e){}}}})}})();})()<\/script>";
   if(ext==="html"){doc=/<head[^>]*>/i.test(doc)?doc.replace(/<head[^>]*>/i,m=>m+CAP):CAP+doc}
   else if(ext==="js"){doc=doc.replace("<head>","<head>"+CAP)}
+  return doc;
+}
+async function runCode(b){
+  const pre=b.closest("pre"),ext=pre.dataset.ext;const doc=await buildRunDoc(ext,pre.querySelector("code").textContent);
   $("rune").style.display="none";$("runem").textContent="";runErrs=[];
   lastRun=doc;$("runt").textContent="Çalışma ortamı (."+ext+")";$("runf").srcdoc=doc;$("run").classList.add("show");
 }
@@ -465,8 +470,10 @@ function buildMsgs(c){
   for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>lim&&out.length>0)break;out.unshift(c.msgs[i])}
   return [{role:"system",content:S.sys+" Kullanıcı GLB (3D model) eklerse sana dosyanın ölçüm özeti metin olarak gelir; 3D'yi göremezsin ama bu ölçülere göre yardım et. KURAL (sadece kullanıcı web sayfası, site, oyun veya HTML isterse geçerli; sohbette yok say): Böyle bir şey istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
 }
+let fromAuto=false,autoRound=0,wasAbort=false;
 async function send(){
   if(busy){ctl&&ctl.abort();return}
+  const isAuto=fromAuto;fromAuto=false;if(!isAuto)autoRound=0;wasAbort=false;
   let txt=$("inp").value.trim();if(!txt&&!pend)return;
   if(!srv.ready){alert("Sunucu hazır değil. Önce 'Aç' düğmesine bas ve 'Hazır' yazısını bekle.");return}
   if(!curChat())newChat();
@@ -497,10 +504,43 @@ async function send(){
       }
     }
   }catch(e){
-    if(e.name!=="AbortError"){a.content+=(a.content?"\n\n":"")+"⚠ "+e.message;}
+    if(e.name!=="AbortError"){a.content+=(a.content?"\n\n":"")+"⚠ "+e.message;}else wasAbort=true;
   }
   if(!a.content)c.msgs.pop();
   busy=false;$("snd").textContent="Gönder";save();{const st=M.scrollTop;render();M.scrollTop=st}
+  if(!wasAbort&&a.content&&!/^⚠|\n⚠ /.test(a.content.slice(-200)))autoDebug(a.content);
+}
+
+function atst(t){const e=$("atst");if(!t){e.style.display="none";return}e.textContent=t;e.style.display="block"}
+function pickHtml(txt){
+  let best="";const re=/```([\w+-]*)[^\n]*\n([\s\S]*?)```/g;let m;
+  while((m=re.exec(txt))){const l=(m[1]||"").toLowerCase(),c=m[2];if((l==="html"||/^\s*<(!doctype|html)/i.test(c))&&c.length>best.length)best=c}
+  return best;
+}
+async function autoTest(code){
+  const doc=await buildRunDoc("html",code);
+  return new Promise(res=>{
+    const f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts allow-modals allow-forms allow-pointer-lock");
+    f.style.cssText="position:fixed;right:0;bottom:0;width:320px;height:480px;opacity:.01;pointer-events:none;border:0;z-index:-1";
+    const errs=[];
+    const on=e=>{if(e.source!==f.contentWindow||!e.data||!e.data.ceyoErr)return;const m=e.data.ceyoErr;if(errs.indexOf(m)<0&&errs.length<5)errs.push(m)};
+    addEventListener("message",on);document.body.append(f);f.srcdoc=doc;
+    setTimeout(()=>{removeEventListener("message",on);f.remove();res(errs)},4500);
+  });
+}
+async function autoDebug(txt){
+  atst("");
+  if(S.auto===false)return;
+  const code=pickHtml(txt);if(!code||code.length<200)return;
+  if(autoRound>=3){atst("");return}
+  atst("🔧 Otomatik test: kod deneniyor"+(autoRound?" ("+autoRound+". düzeltme sonrası)":"")+"...");
+  let errs;try{errs=await autoTest(code)}catch(e){atst("");return}
+  if(!errs.length){atst("✅ Otomatik test: hata bulunamadı");setTimeout(()=>atst(""),4000);return}
+  autoRound++;
+  atst("🔧 Hata bulundu, model düzeltiyor ("+autoRound+"/3)...");
+  fromAuto=true;
+  $("inp").value="[Otomatik test] Kodu çalıştırdım ama şu hata çıktı:\n"+errs.join("\n")+"\n\nHatayı düzelt ve kodun TAMAMINI tek ```html bloğunda yeniden ver.";autoh();
+  send();
 }
 $("snd").onclick=send;
 function autoh(){const t=$("inp");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,140)+"px"}
@@ -513,10 +553,10 @@ $("newc").onclick=()=>{newChat();$("chats").classList.remove("show")};
 $("bset").onclick=()=>{fillSet();$("set").classList.add("show")};
 $("xs").onclick=()=>$("set").classList.remove("show");
 document.querySelectorAll("[data-close]").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show")}));
-function fillSet(){$("s_sys").value=S.sys;$("s_temp").value=S.temp;$("s_top").value=S.top;$("s_max").value=S.max;$("s_mem").value=S.mem;$("s_repo").value=S.repo;$("s_model_sel").value=S.model||"7b";$("v_temp").textContent=S.temp;$("v_top").textContent=S.top}
+function fillSet(){$("s_sys").value=S.sys;$("s_temp").value=S.temp;$("s_top").value=S.top;$("s_max").value=S.max;$("s_mem").value=S.mem;$("s_repo").value=S.repo;$("s_auto").checked=S.auto!==false;$("s_model_sel").value=S.model||"7b";$("v_temp").textContent=S.temp;$("v_top").textContent=S.top}
 $("s_temp").oninput=e=>$("v_temp").textContent=e.target.value;
 $("s_top").oninput=e=>$("v_top").textContent=e.target.value;
-$("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:Math.max(0,+$("s_max").value||0),mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo,model:$("s_model_sel").value};LS("ceyo_set",S);$("set").classList.remove("show")};
+$("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:Math.max(0,+$("s_max").value||0),mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo,model:$("s_model_sel").value,auto:$("s_auto").checked};LS("ceyo_set",S);$("set").classList.remove("show")};
 $("s_model").onclick=async()=>{
   if(!confirm("Model Hugging Face'ten indirilip repoya yüklenecek (bir kez). Başlatılsın mı?"))return;
   const r=await gh("/repos/"+S.repo+"/actions/workflows/model-yukle.yml/dispatches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{model:$("s_model_sel").value}})});
