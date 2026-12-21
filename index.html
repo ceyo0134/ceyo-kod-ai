@@ -136,7 +136,8 @@ async function check(){
     if(!r.ok){setSt("Durum alınamadı ("+r.status+")");return}
     const run=(await r.json()).workflow_runs[0];
     if(!run||run.status==="completed"||run.status==="cancelled"){srv={url:null,key:null,ready:false,runId:null};setSt("Kapalı");$("bpw").textContent="Aç";$("bpw").className="pri";return}
-    srv.runId=run.id;$("bpw").textContent="Kapat";$("bpw").className="red";
+    if(srv.runId!==run.id){srv={url:null,key:null,ready:false,runId:run.id}}
+    $("bpw").textContent="Kapat";$("bpw").className="red";
     if(srv.ready&&srv.url){setSt("Hazır","on");return}
     setSt("Açılıyor... (model yükleniyor)","wait");
     const d=await gh("/repos/"+S.repo+"/contents/durum.json?ref=durum",{headers:{"Accept":"application/vnd.github.raw+json"}});
@@ -221,7 +222,7 @@ async function send(){
     const r=await fetch(srv.url+"/v1/chat/completions",{method:"POST",signal:ctl.signal,
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+srv.key},
       body:JSON.stringify({messages:buildMsgs({msgs:c.msgs.slice(0,-1)}),stream:true,temperature:+S.temp,top_p:+S.top,max_tokens:+S.max})});
-    if(!r.ok)throw new Error("Sunucu hatası "+r.status);
+    if(!r.ok){if(r.status===401){srv.ready=false;srv.url=null;srv.key=null;setSt("Yenileniyor...","wait")}throw new Error("Sunucu hatası "+r.status+(r.status===401?" (anahtar yenilendi, tekrar gönder)":""))}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
     for(;;){
       const {done,value}=await rd.read();if(done)break;
