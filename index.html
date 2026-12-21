@@ -332,6 +332,7 @@ async function send(){
   $("inp").value="";autoh();save();render();
   busy=true;$("snd").textContent="Durdur";ctl=new AbortController();
   const M=$("msgs");const last=()=>M.lastElementChild;let ls=Date.now();
+  M.scrollTop=Math.max(0,last().offsetTop-M.offsetTop-8);
   try{
     const r=await fetch(srv.url+"/v1/chat/completions",{method:"POST",signal:ctl.signal,
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+srv.key},
@@ -344,14 +345,14 @@ async function send(){
       const lines=buf.split("\n");buf=lines.pop();
       for(const l of lines){
         if(!l.startsWith("data:"))continue;const j=l.slice(5).trim();if(j==="[DONE]")continue;
-        try{const o=JSON.parse(j).choices[0];if(o.finish_reason==='length'){a.content+='\n\n⚠ Cevap uzunluk sınırında kesildi. "devam et" yazabilirsin.';last().innerHTML=md(a.content)}const d=o.delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);M.scrollTop=M.scrollHeight;if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
+        try{const o=JSON.parse(j).choices[0];if(o.finish_reason==='length'){a.content+='\n\n⚠ Cevap uzunluk sınırında kesildi. "devam et" yazabilirsin.';last().innerHTML=md(a.content)}const d=o.delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
       }
     }
   }catch(e){
     if(e.name!=="AbortError"){a.content+=(a.content?"\n\n":"")+"⚠ "+e.message;}
   }
   if(!a.content)c.msgs.pop();
-  busy=false;$("snd").textContent="Gönder";save();render();
+  busy=false;$("snd").textContent="Gönder";save();{const st=M.scrollTop;render();M.scrollTop=st}
 }
 $("snd").onclick=send;
 function autoh(){const t=$("inp");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,140)+"px"}
