@@ -103,6 +103,8 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
   </div>
 </div>
 
+<div id="apk" style="display:none;position:fixed;left:10px;right:10px;bottom:84px;background:var(--p2);border:1px solid var(--a);border-radius:12px;padding:10px 12px;z-index:6"><div id="apkt"></div><button id="apkx" style="margin-top:8px">Kapat</button></div>
+
 <div class="ov" id="run"><div class="pn2">
   <div class="row" style="padding:8px 10px;margin:0;background:var(--p)"><b style="flex:1" id="runt">Çalışma ortamı</b><button id="runr">↻ Yeniden</button><button id="runx">✕ Kapat</button></div>
   <iframe id="runf" sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>
@@ -111,7 +113,7 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
 <script>
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
-const DEF={sys:"Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.",temp:0.4,top:0.9,max:1536,mem:16000,repo:"ceyo0134/ceyo-kod-ai"};
+const DEF={sys:"Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.",temp:0.4,top:0.9,max:1536,mem:30000,repo:"ceyo0134/ceyo-kod-ai"};
 let S=Object.assign({},DEF,LS("ceyo_set")||{});
 let token=LS("ceyo_tk");
 let chats=LS("ceyo_chats")||[];
@@ -199,7 +201,8 @@ function md(t){
       const lang=(nl>=0?p.slice(0,nl):"").trim().toLowerCase();
       const ext=extOf(lang,code);
       const runb=(ext==="html"||ext==="js"||ext==="py")?'<button class="pri" onclick="runCode(this)">▶ Çalıştır</button>':"";
-      return '<pre data-ext="'+ext+'"><div class="tb">'+runb+'<button onclick="cp(this)">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button></div><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
+      const apkb=ext==="html"?'<button onclick="apkBuild(this)">📦 APK yap</button>':"";
+      return '<pre data-ext="'+ext+'"><div class="tb">'+runb+apkb+'<button onclick="cp(this)">Kopyala</button><button onclick="dl(this)">İndir .'+ext+'</button></div><code>'+esc(code.replace(/\n$/,""))+'</code></pre>';
     }
     return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
   }).join("");
@@ -221,6 +224,37 @@ function dl(b){
   const pre=b.closest("pre"),ext=pre.dataset.ext,code=pre.querySelector("code").textContent;
   const name=ext==="Dockerfile"?"Dockerfile":"kod."+ext;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code],{type:"text/plain"}));a.download=name;document.body.append(a);a.click();a.remove();
+}
+let apkPoll=null;
+function apkMsg(h){$("apkt").innerHTML=h;$("apk").style.display="block"}
+$("apkx").onclick=()=>{$("apk").style.display="none"};
+async function apkBuild(b){
+  const code=b.closest("pre").querySelector("code").textContent;
+  const ad=(prompt("Uygulama adı:","Oyun")||"").trim();if(!ad)return;
+  const J={"Content-Type":"application/json"};
+  apkMsg("Kod repoya gönderiliyor...");
+  try{
+    const path="/repos/"+S.repo+"/contents/apk/index.html";
+    let sha;const g=await gh(path+"?ref=main");if(g.ok)sha=(await g.json()).sha;
+    const put=await gh(path,{method:"PUT",headers:J,body:JSON.stringify({message:"apk: oyun kodu",content:btoa(unescape(encodeURIComponent(code))),sha,branch:"main"})});
+    if(!put.ok){apkMsg("Kod gönderilemedi ("+put.status+")");return}
+    const t0=Date.now()-30000;
+    const r=await gh("/repos/"+S.repo+"/actions/workflows/apk.yml/dispatches",{method:"POST",headers:J,body:JSON.stringify({ref:"main",inputs:{ad}})});
+    if(!r.ok){apkMsg("APK başlatılamadı ("+r.status+")");return}
+    apkMsg("APK derleniyor... (yaklaşık 5-10 dk). Sayfayı açık tut, bitince link burada çıkar.");
+    clearInterval(apkPoll);
+    apkPoll=setInterval(async()=>{
+      const q=await gh("/repos/"+S.repo+"/actions/workflows/apk.yml/runs?per_page=3&event=workflow_dispatch");
+      if(!q.ok)return;
+      const run=(await q.json()).workflow_runs.find(x=>new Date(x.created_at).getTime()>=t0);
+      if(!run||run.status!=="completed")return;
+      clearInterval(apkPoll);
+      if(run.conclusion==="success"){
+        const u="https://github.com/"+S.repo+"/releases/download/apk-"+run.id+"/oyun.apk";
+        apkMsg('✅ APK hazır: <a href="'+u+'" style="color:var(--a);font-weight:700">APK\'yı indir</a><br><span class="hint">Yüklerken "bilinmeyen kaynaklara izin ver" demen gerekebilir.</span>');
+      }else apkMsg('❌ APK derlenemedi. <a href="'+run.html_url+'" style="color:var(--a)">Hata kaydı</a>');
+    },10000);
+  }catch(e){apkMsg("Hata: "+e.message)}
 }
 let lastRun="";
 function esc2(t){return t.replace(/<\/(script)/gi,"<\\/$1")}
@@ -312,7 +346,8 @@ $("s_imp").onclick=()=>$("s_file").click();
 $("s_file").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(Array.isArray(j)){chats=j.concat(chats);cur=chats[0]?chats[0].id:null;save();render()}}catch(x){alert("Dosya okunamadı")}};
 
 /* ---------- başlangıç ---------- */
-function start(){chats.forEach(c=>{c.msgs=c.msgs.filter(m=>m.role==='user'||m.content)});if(!chats.length)newChat();else if(!curChat())cur=chats[0].id;render();startPoll()}
+function start(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  chats.forEach(c=>{c.msgs=c.msgs.filter(m=>m.role==='user'||m.content)});if(!chats.length)newChat();else if(!curChat())cur=chats[0].id;render();startPoll()}
 if(token){login(token)}else{$("login").style.display="flex"}
 </script>
 </body>
