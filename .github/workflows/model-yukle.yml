@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "7b, 14b, 30b, 30c veya oss"
+        description: "7b, 14b, 30b, 30c, oss, gem veya glm"
         default: "7b"
 
 permissions:
@@ -25,7 +25,11 @@ jobs:
           MODEL: ${{ inputs.model }}
         run: |
           mkdir m && cd m
-          if [ "$MODEL" = "oss" ]; then
+          if [ "$MODEL" = "gem" ]; then
+            URL="https://huggingface.co/mradermacher/Huihui-gemma-4-26B-A4B-it-abliterated-GGUF/resolve/main/Huihui-gemma-4-26B-A4B-it-abliterated.Q3_K_S.gguf"
+          elif [ "$MODEL" = "glm" ]; then
+            URL="https://huggingface.co/mradermacher/Huihui-GLM-4.7-Flash-abliterated-GGUF/resolve/main/Huihui-GLM-4.7-Flash-abliterated.Q3_K_S.gguf"
+          elif [ "$MODEL" = "oss" ]; then
             URL="https://huggingface.co/bartowski/huihui-ai_Huihui-gpt-oss-20b-BF16-abliterated-GGUF/resolve/main/huihui-ai_Huihui-gpt-oss-20b-BF16-abliterated-MXFP4_MOE.gguf"
           elif [ "$MODEL" = "30c" ]; then
             URL="https://huggingface.co/mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.Q3_K_S.gguf"
@@ -44,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model }}
         run: |
-          if [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
+          if [ "$MODEL" = "gem" ]; then TAG=modelgem; elif [ "$MODEL" = "glm" ]; then TAG=modelglm; elif [ "$MODEL" = "oss" ]; then TAG=modeloss; elif [ "$MODEL" = "30c" ]; then TAG=model30c; elif [ "$MODEL" = "30b" ]; then TAG=model30; elif [ "$MODEL" = "14b" ]; then TAG=model14; else TAG=model; fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "Model $MODEL" --notes "$MODEL abliterated (parcalanmis)"
           gh release upload "$TAG" m/parca.* --clobber --repo "$GITHUB_REPOSITORY"
