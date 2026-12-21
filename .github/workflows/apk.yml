@@ -29,11 +29,24 @@ jobs:
       - name: Capacitor projesi kur
         env:
           AD_IN: ${{ inputs.ad }}
+          GLB_KEY: ${{ secrets.GLB_KEY }}
         run: |
           AD=$(python3 -c "import os,re;a=re.sub(r'[^\w ]','',os.environ.get('AD_IN',''))[:30].strip();print(a or 'Oyun')")
           echo "Uygulama adi: $AD"
           mkdir -p /tmp/proje/www && cd /tmp/proje
           cp "$GITHUB_WORKSPACE/apk/index.html" www/index.html
+          if [ -f "$GITHUB_WORKSPACE/apk/model.enc" ]; then
+            echo "Sifreli model bulundu, cozuluyor..."
+            pip install -q cryptography
+            python3 - <<'PYEOF'
+          import os,base64
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          key=base64.b64decode(os.environ["GLB_KEY"])
+          d=open(os.environ["GITHUB_WORKSPACE"]+"/apk/model.enc","rb").read()
+          open("www/model.glb","wb").write(AESGCM(key).decrypt(d[:12],d[12:],None))
+          print("model.glb cozuldu")
+          PYEOF
+          fi
           npm init -y >/dev/null
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 >/dev/null
           npx cap init "$AD" com.ceyo.oyun --web-dir www
