@@ -461,7 +461,7 @@ function render(){
   const c=curChat();const M=$("msgs");M.innerHTML="";
   if(!c)return;
   if(!c.msgs.length)M.innerHTML='<p class="hint" style="text-align:center;margin-top:40px">Sohbet bu tarayıcıda saklanır.<br>Önce sağ üstten sunucuyu aç.</p>';
-  c.msgs.forEach(m=>{const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.innerHTML=m.role==="user"?esc(m.disp!==undefined?m.disp:m.content).replace(/\n/g,"<br>")+(m.att?'<div style="margin-top:6px;padding:6px 8px;background:#0006;border-radius:8px;cursor:pointer" onclick="dlAtt(\''+m.att.id+'\')">📎 '+esc(m.att.name)+' · '+fmtB(m.att.size)+' <span class="hint">(indir)</span></div>':""):md(m.content);M.append(d)});
+  c.msgs.forEach(m=>{const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.innerHTML=m.role==="user"?esc(m.disp!==undefined?m.disp:m.content).replace(/\n/g,"<br>")+(m.att?'<div style="margin-top:6px;padding:6px 8px;background:#0006;border-radius:8px;cursor:pointer" onclick="dlAtt(\''+m.att.id+'\')">📎 '+esc(m.att.name)+' · '+fmtB(m.att.size)+' <span class="hint">(indir)</span></div>':""):md(m.content)+(m.speed?'<div class="hint" style="margin-top:6px">⚡ '+m.speed.g+' kelime/sn · '+m.speed.n+' parça yazdı · girdi '+m.speed.p+' parça okundu ('+m.speed.ps+' sn)</div>':"");M.append(d)});
   M.scrollTop=M.scrollHeight;
 }
 function buildMsgs(c){
@@ -500,7 +500,7 @@ async function send(){
       const lines=buf.split("\n");buf=lines.pop();
       for(const l of lines){
         if(!l.startsWith("data:"))continue;const j=l.slice(5).trim();if(j==="[DONE]")continue;
-        try{const o=JSON.parse(j).choices[0];if(o.finish_reason==='length'){a.content+='\n\n⚠ Cevap uzunluk sınırında kesildi. "devam et" yazabilirsin.';last().innerHTML=md(a.content)}const d=o.delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
+        try{const J=JSON.parse(j);if(J.timings){const t=J.timings;a.speed={g:+(t.predicted_per_second||0).toFixed(1),n:t.predicted_n||0,p:t.prompt_n||0,ps:+((t.prompt_ms||0)/1000).toFixed(0)}}const o=J.choices[0];if(o.finish_reason==='length'){a.content+='\n\n⚠ Cevap uzunluk sınırında kesildi. "devam et" yazabilirsin.';last().innerHTML=md(a.content)}const d=o.delta.content;if(d){a.content+=d;last().innerHTML=md(a.content);if(Date.now()-ls>1500){ls=Date.now();save()}}}catch(e){}
       }
     }
   }catch(e){
