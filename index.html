@@ -250,7 +250,7 @@ function render(){
 function buildMsgs(c){
   const out=[];let n=0;
   for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>S.mem&&out.length>0)break;out.unshift(c.msgs[i])}
-  return [{role:"system",content:S.sys}].concat(out);
+  return [{role:"system",content:S.sys+" ÖNEMLİ KURAL: Web sayfası, site, oyun veya HTML istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
 }
 async function send(){
   if(busy){ctl&&ctl.abort();return}
