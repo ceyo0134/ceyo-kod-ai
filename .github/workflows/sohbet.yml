@@ -29,9 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/ggml-org/llama.cpp/releases/latest > rel.json
-          jq -r '.assets[].name' rel.json
-          url=$(jq -r '.assets[].browser_download_url' rel.json | grep -E 'ubuntu-x64\.(zip|tar\.gz)$' | grep -v -E 'vulkan|rocm|openvino|sycl|cuda' | head -1)
+          gh api 'repos/ggml-org/llama.cpp/releases?per_page=15' > rel.json
+          url=$(jq -r '.[].assets[].browser_download_url' rel.json | grep -E 'ubuntu-x64\.(zip|tar\.gz)$' | grep -v -E 'vulkan|rocm|openvino|sycl|cuda' | head -1)
           echo "llama.cpp: $url"
           test -n "$url"
           mkdir llama && cd llama
