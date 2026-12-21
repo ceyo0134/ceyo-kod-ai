@@ -87,8 +87,8 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
     <input id="s_temp" type="range" min="0" max="1.5" step="0.05">
     <label>Top-P: <span id="v_top"></span></label>
     <input id="s_top" type="range" min="0.1" max="1" step="0.05">
-    <label>En fazla cevap uzunluğu (token)</label>
-    <input id="s_max" type="number" min="64" max="16000" step="256">
+    <label>En fazla cevap uzunluğu (token, 0 = sınırsız)</label>
+    <input id="s_max" type="number" min="0" max="16000" step="256">
     <label>Hatırlama miktarı (karakter, eski mesajlar kırpılır)</label>
     <input id="s_mem" type="number" min="2000" max="60000" step="1000">
     <label>Model</label>
@@ -116,9 +116,9 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const OLDSYS="Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.";
-const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:6000,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
+const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:0,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
 let S=Object.assign({},DEF,LS("ceyo_set")||{});
-if(S.max===1536){S.max=DEF.max;LS("ceyo_set",S)}
+if(S.max===1536||S.max===6000){S.max=DEF.max;LS("ceyo_set",S)}
 if(S.sys===OLDSYS){S.sys=DEF.sys;if(S.temp===0.4)S.temp=DEF.temp;LS("ceyo_set",S)}
 let token=LS("ceyo_tk");
 let chats=LS("ceyo_chats")||[];
@@ -335,7 +335,7 @@ async function send(){
   try{
     const r=await fetch(srv.url+"/v1/chat/completions",{method:"POST",signal:ctl.signal,
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+srv.key},
-      body:JSON.stringify({messages:buildMsgs({msgs:c.msgs.slice(0,-1)}),stream:true,temperature:+S.temp,top_p:+S.top,max_tokens:+S.max})});
+      body:JSON.stringify({messages:buildMsgs({msgs:c.msgs.slice(0,-1)}),stream:true,temperature:+S.temp,top_p:+S.top,...(+S.max>0?{max_tokens:+S.max}:{})})});
     if(!r.ok){if(r.status===401){srv.ready=false;srv.url=null;srv.key=null;setSt("Yenileniyor...","wait")}throw new Error("Sunucu hatası "+r.status+(r.status===401?" (anahtar yenilendi, tekrar gönder)":""))}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
     for(;;){
@@ -367,7 +367,7 @@ document.querySelectorAll("[data-close]").forEach(o=>o.addEventListener("click",
 function fillSet(){$("s_sys").value=S.sys;$("s_temp").value=S.temp;$("s_top").value=S.top;$("s_max").value=S.max;$("s_mem").value=S.mem;$("s_repo").value=S.repo;$("s_model_sel").value=S.model||"7b";$("v_temp").textContent=S.temp;$("v_top").textContent=S.top}
 $("s_temp").oninput=e=>$("v_temp").textContent=e.target.value;
 $("s_top").oninput=e=>$("v_top").textContent=e.target.value;
-$("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:+$("s_max").value||DEF.max,mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo,model:$("s_model_sel").value};LS("ceyo_set",S);$("set").classList.remove("show")};
+$("s_save").onclick=()=>{S={sys:$("s_sys").value,temp:+$("s_temp").value,top:+$("s_top").value,max:Math.max(0,+$("s_max").value||0),mem:+$("s_mem").value||DEF.mem,repo:$("s_repo").value.trim()||DEF.repo,model:$("s_model_sel").value};LS("ceyo_set",S);$("set").classList.remove("show")};
 $("s_model").onclick=async()=>{
   if(!confirm("Model Hugging Face'ten indirilip repoya yüklenecek (bir kez). Başlatılsın mı?"))return;
   const r=await gh("/repos/"+S.repo+"/actions/workflows/model-yukle.yml/dispatches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{model:$("s_model_sel").value}})});
