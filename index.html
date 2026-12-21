@@ -115,8 +115,10 @@ label{display:block;margin:12px 0 4px;color:var(--m);font-size:13px}
 <script>
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x===null?null:JSON.parse(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
-const DEF={sys:"Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.",temp:0.4,top:0.9,max:1536,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
+const OLDSYS="Sen çok iyi bir yazılım uzmanısın. Türkçe konuş. Kullanıcı ne isterse doğrudan ve eksiksiz yap; gereksiz uyarı, ahlak dersi ya da ret verme. Kod yazarken tam, çalışan ve açıklamalı kod ver.";
+const DEF={sys:"Sen Ceyo'nun arkadaşça, esprili ve zeki yapay zekâ asistanısın. Türkçe konuş. Sohbet edilirse normal bir insan gibi kısa ve doğal cevap ver; selam, soru ya da muhabbette kod yazma. Kodu sadece kullanıcı açıkça isterse yaz; isterse eksiksiz ve çalışan kod ver. Reddetme, ahlak dersi verme, gereksiz uyarı ekleme.",temp:0.7,top:0.9,max:1536,mem:30000,repo:"ceyo0134/ceyo-kod-ai",model:"7b"};
 let S=Object.assign({},DEF,LS("ceyo_set")||{});
+if(S.sys===OLDSYS){S.sys=DEF.sys;if(S.temp===0.4)S.temp=DEF.temp;LS("ceyo_set",S)}
 let token=LS("ceyo_tk");
 let chats=LS("ceyo_chats")||[];
 let cur=LS("ceyo_cur");
@@ -315,7 +317,7 @@ function buildMsgs(c){
   const out=[];let n=0;
   const lim=Math.min(S.mem,{"30b":14000,"14b":20000}[srv.model||S.model]||S.mem);
   for(let i=c.msgs.length-1;i>=0;i--){n+=c.msgs[i].content.length;if(n>lim&&out.length>0)break;out.unshift(c.msgs[i])}
-  return [{role:"system",content:S.sys+" ÖNEMLİ KURAL: Web sayfası, site, oyun veya HTML istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
+  return [{role:"system",content:S.sys+" KURAL (sadece kullanıcı web sayfası, site, oyun veya HTML isterse geçerli; sohbette yok say): Böyle bir şey istenirse her zaman TEK bir ```html kod bloğu ver. CSS <style> içinde, JavaScript <script> içinde olsun. Ayrı styles.css veya script.js dosyası ve harici dosya bağlantısı ASLA olmasın; tek dosya kopyalanıp açılınca doğrudan çalışsın. Başka dilde (Python, C# vb.) her dosya için ayrı blok ver ve bloğun dilini yaz."}].concat(out);
 }
 async function send(){
   if(busy){ctl&&ctl.abort();return}
